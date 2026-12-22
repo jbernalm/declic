@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<title>Déclic</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="description" content="Apprendre le français, niveaux B1 et B2 : un tour de France en cartes postales.">
+<meta name="theme-color" content="#ebdcc8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="almendra.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="josefin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="haut"><h1 id="titre">Déclic</h1><div id="actions"></div></header>
+  <main id="page" tabindex="-1"></main>
+  <nav id="onglets" aria-label="Sections"></nav>
+</div>
+<div id="couches"></div>
+<input type="file" id="fichier" accept="application/json,.json" hidden aria-label="Fichier de sauvegarde">
+<div id="annonce" class="invisible" aria-live="polite"></div>
+<script src="outils.js"></script>
+<script src="catalogue.js"></script>
+<script src="annexes.js"></script>
+<script src="voyage-france.js"></script>
+<script src="cartes-france.js"></script>
+<script src="verbes.js"></script>
+<script src="repliques.js"></script>
+<script src="personnages.js"></script>
+<script src="enluminures.js"></script>
+<script src="icones.js"></script>
+<script src="moteur.js"></script>
+<script src="seance.js"></script>
+<script src="jeux.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
