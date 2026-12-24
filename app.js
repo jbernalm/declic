@@ -1,6 +1,6 @@
 /* Déclic · application : progression, navigation, voix, sons et écrans. */
 'use strict';
-const VERSION_APP = 'v1';
+const VERSION_APP = 'v2';
 
 /* ---------- progression ---------- */
 let E = Moteur.propre(Coffre.lire('etat'));
@@ -10,6 +10,7 @@ const suivi = c => E.e[c] ||= { n: {}, h: '', t: 0 };
 const gagner = n => { const j = Moteur.jour(); E.jours[j] = (E.jours[j] || 0) + n; };
 function sauver() { E.maj = Date.now(); if (!Coffre.ecrire('etat', E) && !sauver.dit) { sauver.dit = true; info('Le téléphone est plein', "Tes progrès ne s'enregistrent plus. Exporte une sauvegarde depuis les réglages."); } }
 const iro = () => E.set.ironie;
+const pretes = () => voyage().etapes.filter(e => !e.bientot);
 const finies = () => voyage().etapes.filter(e => Moteur.finie(E, e.code));
 
 /* ---------- images : un dessin = une adresse, réutilisée partout ---------- */
@@ -89,18 +90,29 @@ function parchemin() {
   return parchemins[k] = URL.createObjectURL(new Blob([art().parchemin.replace(/var\((--k-[a-z]+)\)/g, (_, v) => c.getPropertyValue(v).trim())], { type: 'image/svg+xml' }));
 }
 const CROIX = '<path d="M-9-10Q-2-3 10 9M9-10Q1-1-10 8" stroke="var(--k-terre)" stroke-width="9"/><path d="M-9-10Q-2-3 10 9M9-10Q1-1-10 8" stroke="var(--k-croix)" stroke-width="5"/>';
+/* Une étape sur la carte : son dessin (ou sa carte postale épinglée), puis sa borne. Tout est placé par rapport à la borne. */
+function repere(e, i, cible) {
+  const A = art(), p = A.points[e.code], [dx, dy] = p.v || [0, 0], [lx, ly] = p.w || [0, 0], f = Moteur.finie(E, e.code), c = e.code === cible && !f, w = 27, h = 40;
+  const vue = f ? `<g transform="translate(0 ${-h / 2 - 3}) rotate(${p.rot})"><rect x="${-w / 2 - 2.5}" y="${-h / 2 - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.500" fill="#fdf6e6" stroke="#33281d"/><image href="${image('cartes', e.code)}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" preserveAspectRatio="none"/><circle cy="${-h / 2 - .5}" r="2.600" fill="#b5342a" stroke="#33281d" stroke-width=".8"/></g>` : A.reperes[e.code];
+  const borne = f ? '<circle r="4.500" fill="var(--k-croix)" stroke="var(--k-terre)" stroke-width="2"/>' : c ? `<g class="croix" fill="none" stroke-linecap="round">${CROIX}</g>` : `<circle r="6.800" fill="var(--k-encre)" stroke="var(--k-terre)" stroke-width="1.500"/><text y="3.3" text-anchor="middle" class="numero">${i + 1}</text>`;
+  return `<g class="point ${e.code === choisie ? 'choisi' : ''}" role="button" tabindex="0" data-a="choisir" data-e="${e.code}" ${A.pays ? 'data-z="1"' : ''} aria-label="Étape ${i + 1}, ${esc(e.lieu)}${f ? ', finie' : c ? ', en cours' : ''}"><g transform="translate(${p.x} ${p.y})"><g class="fixe"><circle class="cible" cx="0" cy="-18" r="22" fill="transparent"/><g class="place" ${A.pays ? `style="--ax:${dx}px;--ay:${dy - 8}px;--bx:${lx}px;--by:${ly}px"` : 'transform="translate(0 -8)"'}><g class="vue">${vue}</g></g>${borne}</g></g></g>`;
+}
+const jambe = (d, faite) => faite ? `<path class="fond-piste" d="${d}" stroke="var(--k-terre)" stroke-width="5"/><path class="faite" d="${d}" stroke="var(--k-croix)" stroke-width="2.800" stroke-dasharray="8 6"/>` : `<path class="fond-piste" d="${d}" stroke="var(--k-terre)" stroke-width="4" stroke-opacity=".7"/><path class="piste" d="${d}" stroke="var(--k-encre)" stroke-width="2.200" stroke-dasharray=".1 6" stroke-linecap="round"/>`;
+const vivants = (A, v) => Object.entries(A.vivants).map(([k, [x, y, d]]) => `<g transform="translate(${x} ${y})" class="vivant" role="button" tabindex="0" data-a="curiosite" data-k="${k}" aria-label="${esc(v.curiosites[k][0])}"><rect x="-26" y="-26" width="52" height="42" fill="transparent"/><g class="flotte ${k}">${d}</g></g>`).join('');
+const oiseau = o => `<g id="oiseau" transform="translate(${o.x} ${o.y})" data-a="oiseau"><g class="taille"><g class="sens" transform="scale(${o.sens} 1)"><g class="plane"><svg x="-42" y="-36" width="84" height="77" viewBox="-8 -30 350 320" overflow="visible">${Personnages.dessin('zelie', 'vol').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g></g></g></g>`;
+/* Grande carte : le parchemin et les étapes bougent ensemble (camera.js). « fixe » garde sa taille à l'écran. */
+function carteGrande() {
+  const A = art(), v = voyage(), Z = A.zone, cible = courante().code, choix = e => `nom ${e.code === choisie ? 'choisi' : ''}`;
+  const nom = (e, cl, [x, y, a]) => `<text class="${choix(e)} ${cl}" x="${x}" y="${y}" text-anchor="${a}" data-nom="${e.code}">${esc(A.points[e.code].nom)}</text>`;
+  return `<div class="camera" id="camera" style="width:${Z[2]}px;height:${Z[3]}px"><img class="sol" src="${parchemin()}" alt="" draggable="false"><svg class="trace" viewBox="${Z.join(' ')}" aria-label="Carte du voyage"><g class="textes" aria-hidden="true">${A.textes.filter(t => iro() || t[4] !== 'pique').map(([x, y, t, s, c, dy]) => `<g transform="translate(${x} ${y})"><text y="${dy || 0}" font-size="${s}" class="fixe ${c}">${esc(t)}</text></g>`).join('')}</g><g fill="none" stroke-linejoin="round">${A.jambes.map((d, i) => jambe(d, Moteur.finie(E, v.etapes[i].code))).join('')}</g>${vivants(A, v)}${v.etapes.map((e, i) => repere(e, i, cible)).join('')}<g class="noms" aria-hidden="true">${v.etapes.map(e => { const p = A.points[e.code]; return `<g transform="translate(${p.x} ${p.y})"><g class="fixe">${nom(e, 'de-pres', p.n)}${nom(e, 'de-loin', p.l)}</g></g>`; }).join('')}</g>${oiseau(lieuOiseau(A.points[E.oiseau[v.id] || v.etapes[0].code]))}</svg></div>`;
+}
 function carteSvg() {
-  const A = art(), v = voyage(), cible = courante().code, Z = A.zone;
-  const pts = v.etapes.map((e, i) => {
-    const p = A.points[e.code], f = Moteur.finie(E, e.code), c = e.code === cible && !f, w = 27, h = 40;
-    const vue = f ? `<g transform="translate(${p.x} ${p.y - h / 2 - 11}) rotate(${p.rot})"><rect x="${-w / 2 - 2.5}" y="${-h / 2 - 2.5}" width="${w + 5}" height="${h + 5}" rx="1.500" fill="#fdf6e6" stroke="#33281d"/><image href="${image('cartes', e.code)}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" preserveAspectRatio="none"/><circle cy="${-h / 2 - .5}" r="2.600" fill="#b5342a" stroke="#33281d" stroke-width=".8"/></g>` : `<g transform="translate(${p.x} ${p.y - 8})">${A.reperes[e.code]}</g>`;
-    const borne = f ? `<circle cx="${p.x}" cy="${p.y}" r="4.500" fill="var(--k-croix)" stroke="var(--k-terre)" stroke-width="2"/>` : c ? `<g transform="translate(${p.x} ${p.y})"><g class="croix" fill="none" stroke-linecap="round">${CROIX}</g></g>` : `<circle cx="${p.x}" cy="${p.y}" r="6.800" fill="var(--k-encre)" stroke="var(--k-terre)" stroke-width="1.500"/><text x="${p.x}" y="${p.y + 3.3}" text-anchor="middle" class="numero">${i + 1}</text>`;
-    return `<g class="point ${e.code === choisie ? 'choisi' : ''}" role="button" tabindex="0" data-a="choisir" data-e="${e.code}" aria-label="Étape ${i + 1}, ${esc(e.lieu)}${f ? ', finie' : c ? ', en cours' : ''}"><circle cx="${p.x}" cy="${p.y - 18}" r="22" fill="transparent"/><g class="vue">${vue}</g>${borne}</g>`;
-  });
+  const A = art(), v = voyage(), cible = courante().code, Z = A.zone; if (A.pays) return carteGrande();
+  const pts = v.etapes.map((e, i) => repere(e, i, cible));
   const noms = v.etapes.map(e => { const p = A.points[e.code]; return `<text x="${p.x + (p.nx || 0)}" y="${p.y + 18}" text-anchor="middle" class="nom ${e.code === choisie ? 'choisi' : ''}" data-nom="${e.code}">${esc(p.nom)}</text>`; }).join('');
-  const j = A.jambes.map((d, i) => Moteur.finie(E, v.etapes[i].code) ? `<path d="${d}" stroke="var(--k-terre)" stroke-width="5"/><path d="${d}" stroke="var(--k-croix)" stroke-width="2.800" stroke-dasharray="8 6"/>` : `<path d="${d}" stroke="var(--k-terre)" stroke-width="4" stroke-opacity=".7"/><path d="${d}" stroke="var(--k-encre)" stroke-width="2.200" stroke-dasharray=".1 6" stroke-linecap="round"/>`).join('');
+  const j = A.jambes.map((d, i) => jambe(d, Moteur.finie(E, v.etapes[i].code))).join('');
   const o = lieuOiseau(A.points[E.oiseau[v.id] || v.etapes[0].code]);
-  return `<svg class="fond" viewBox="${A.vue.join(' ')}" preserveAspectRatio="xMidYMid meet" aria-label="Carte du voyage"><image href="${parchemin()}" x="${Z[0]}" y="${Z[1]}" width="${Z[2]}" height="${Z[3]}"/><g class="textes" aria-hidden="true">${A.textes.filter(t => iro() || t[4] !== 'pique').map(([x, y, t, s, c]) => `<text x="${x}" y="${y}" font-size="${s}" class="${c}">${esc(t)}</text>`).join('')}</g><g fill="none" stroke-linejoin="round">${j}</g>${Object.entries(A.vivants).map(([k, [x, y, d]]) => `<g transform="translate(${x} ${y})" class="vivant" role="button" tabindex="0" data-a="curiosite" data-k="${k}" aria-label="${esc(v.curiosites[k][0])}"><rect x="-26" y="-26" width="52" height="42" fill="transparent"/><g class="flotte ${k}">${d}</g></g>`).join('')}${pts.join('')}<g class="noms" aria-hidden="true">${noms}</g><g id="oiseau" transform="translate(${o.x} ${o.y})" data-a="oiseau"><g class="sens" transform="scale(${o.sens} 1)"><g class="plane"><svg x="-42" y="-36" width="84" height="77" viewBox="-8 -30 350 320" overflow="visible">${Personnages.dessin('zelie', 'vol').replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg></g></g></g></svg>`;
+  return `<svg class="fond" viewBox="${A.vue.join(' ')}" preserveAspectRatio="xMidYMid meet" aria-label="Carte du voyage"><image href="${parchemin()}" x="${Z[0]}" y="${Z[1]}" width="${Z[2]}" height="${Z[3]}"/><g class="textes" aria-hidden="true">${A.textes.filter(t => iro() || t[4] !== 'pique').map(([x, y, t, s, c]) => `<text x="${x}" y="${y}" font-size="${s}" class="${c}">${esc(t)}</text>`).join('')}</g><g fill="none" stroke-linejoin="round">${j}</g>${vivants(A, v)}${pts.join('')}<g class="noms" aria-hidden="true">${noms}</g>${oiseau(o)}</svg>`;
 }
 /* Bord déchiré du parchemin, tout autour. */
 const BORDS = (() => {
@@ -111,24 +123,24 @@ const BORDS = (() => {
 const ROSE = `<svg class="boussole" viewBox="-40 -40 80 80" aria-hidden="true"><circle r="27" fill="var(--k-terre)" stroke="var(--k-encre)" stroke-width="2.500"/><circle r="22.500" fill="none" stroke="var(--k-encre)" stroke-width="1"/><path d="M0-22.500V22.500M-22.500 0H22.500" stroke="var(--k-encre)" stroke-width=".8"/>${[22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5].map(a => `<path d="M0-22v5" stroke="var(--k-encre)" stroke-width="1.500" transform="rotate(${a})"/>`).join('')}${[45, 135, 225, 315].map(a => `<path d="M0-19L4-4 0 0-4-4z" fill="var(--k-ombre)" transform="rotate(${a})"/>`).join('')}${[0, 90, 180, 270].map(a => `<g transform="rotate(${a})"><path d="M0-31L5.500-5.500 0 0z" fill="var(--k-ombre)"/><path d="M0-31L-5.500-5.500 0 0z" fill="var(--k-clair)" stroke="var(--k-encre)" stroke-width="1"/></g>`).join('')}<path d="M0-31L5.500-5.500 0 0-5.500-5.500z" fill="var(--k-croix)" stroke="var(--k-encre)" stroke-width="1"/><g text-anchor="middle" class="points-cardinaux"><text y="-32.500">N</text><text y="39.500">S</text><text x="35" y="3">E</text><text x="-35" y="3">O</text></g></svg>`;
 function etiquette() {
   const v = voyage(), e = M_.etape(choisie), f = Moteur.finie(E, e.code), n = suivi_(e.code), p = Moteur.partieSuivante(E, e.code), rep = enPause();
-  const texte = f ? `Carte écrite${E.e[e.code].le ? ' le ' + dateFr(E.e[e.code].le) : ''}. L'autocollant est dans la valise.` : p === 'p' ? Repliques.dire('zelie', 'reste', { ironie: iro() }) : n.length ? `Prochaine partie : ${Moteur.PARTIES[p]}.` : iro() ? e.note : `Thème : ${e.th}.`;
+  const texte = e.bientot ? (iro() ? e.note : `Thème : ${e.th}.`) : f ? `Carte écrite${E.e[e.code].le ? ' le ' + dateFr(E.e[e.code].le) : ''}. L'autocollant est dans la valise.` : p === 'p' ? Repliques.dire('zelie', 'reste', { ironie: iro() }) : n.length ? `Prochaine partie : ${Moteur.PARTIES[p]}.` : iro() ? e.note : `Thème : ${e.th}.`;
   const voisin = d => v.etapes[(e.i + d + v.etapes.length) % v.etapes.length].code;
-  const bouton = rep ? `<button class="btn p large" data-a="reprendre">${ic('play', 1)}Reprendre</button>` : f ? `<button class="btn s large" data-a="etape" data-e="${e.code}">Revoir l'étape</button>` : `<button class="btn p large" data-a="partie" data-e="${e.code}" data-n="${p}">${p === 'p' ? 'Écrire la carte' : n.length ? 'Continuer' : 'Commencer'}</button>`;
+  const bouton = e.bientot && !rep ? '<button class="btn s large" disabled>En préparation</button>' : rep ? `<button class="btn p large" data-a="reprendre">${ic('play', 1)}Reprendre</button>` : f ? `<button class="btn s large" data-a="etape" data-e="${e.code}">Revoir l'étape</button>` : `<button class="btn p large" data-a="partie" data-e="${e.code}" data-n="${p}">${p === 'p' ? 'Écrire la carte' : n.length ? 'Continuer' : 'Commencer'}</button>`;
   return `<button class="mini-carte ${f ? '' : 'sepia'}" data-a="etape" data-e="${e.code}" aria-label="Voir l'étape ${esc(e.lieu)}"><img src="${image('cartes', e.code)}" alt=""></button><div class="g infos"><div class="rang nr"><span class="doux petit g"><b>Étape ${e.i + 1} sur ${v.etapes.length}</b></span><button class="ico fine" data-a="choisir" data-e="${voisin(-1)}" aria-label="Étape précédente">${ic('arrow-left', 1)}</button><button class="ico fine" data-a="choisir" data-e="${voisin(1)}" aria-label="Étape suivante">${ic('arrow-right', 1)}</button></div><h2>${txt(e.lieu)}</h2><p>${txt(e.t)}</p>${points(e.code)}<p class="doux petit g">${txt(rep ? `${rep.titre} : question ${rep.i + 1} sur ${rep.items.length}.` : texte)}</p>${bouton}</div>`;
 }
-const suivi_ = c => Object.keys(Moteur.PARTIES).filter(p => E.e[c]?.n[p] != null);
-const points = c => { const n = suivi_(c); return `<div class="points5" role="img" aria-label="${pl(n.length, 'partie')} sur 5">${Object.keys(Moteur.PARTIES).map(p => `<i class="${n.includes(p) ? 'on' : ''}"></i>`).join('')}</div>`; };
+const suivi_ = c => Moteur.parties(c).filter(p => E.e[c]?.n[p] != null);
+const points = c => { const n = suivi_(c); return `<div class="points5" role="img" aria-label="${pl(n.length, 'partie')} sur ${Moteur.parties(c).length}">${Moteur.parties(c).map(p => `<i class="${n.includes(p) ? 'on' : ''}"></i>`).join('')}</div>`; };
 const dateFr = j => j.split('-').reverse().join('/');
 function voler() { // Zélie rejoint l'étape en cours, le long de la route
   const v = voyage(), A = art(), de = E.oiseau[v.id] || v.etapes[0].code, a = courante().code, g = $('#oiseau'); if (!g || de === a) return;
-  E.oiseau[v.id] = a; sauver(); const p = lieuOiseau(A.points[de]), q = lieuOiseau(A.points[a]), s = $('.sens', g); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return afficher();
+  Camera.reculer(); E.oiseau[v.id] = a; sauver(); const p = lieuOiseau(A.points[de]), q = lieuOiseau(A.points[a]), s = $('.sens', g); if (matchMedia('(prefers-reduced-motion:reduce)').matches) return afficher();
   s.setAttribute('transform', `scale(${q.x >= p.x ? 1 : -1} 1)`); let t0; const cx = (p.x + q.x) / 2, cy = Math.min(p.y, q.y) - 46;
   requestAnimationFrame(function pas(t) { if (!g.isConnected) return; t0 ||= t; const k = Math.min(1, (t - t0) / 2200), u = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2, w = 1 - u; g.setAttribute('transform', `translate(${(w * w * p.x + 2 * w * u * cx + u * u * q.x).toFixed(1)} ${(w * w * p.y + 2 * w * u * cy + u * u * q.y).toFixed(1)})`); if (k < 1) requestAnimationFrame(pas); else s.setAttribute('transform', `scale(${q.sens} 1)`); });
 }
 const VUES = {
   carte() {
     if (!M_.etape(choisie) || M_.etape(choisie).voyage !== voyage()) choisie = courante().code;
-    return `<div class="monde">${carteSvg()}${BORDS}${ROSE}<button class="malo-carte" data-a="malo" aria-label="Malo">${Personnages.dessin('malo', 'calme', 0, 'respire')}</button><p class="bulle parole" id="parole" hidden></p></div><section class="etiquette" id="etiquette">${etiquette()}</section>`;
+    return `<div class="monde ${art().pays ? 'vaste loin' : ''}">${carteSvg()}${BORDS}${ROSE}${art().pays ? '<button class="ico loupe" data-a="loupe"></button>' : ''}<button class="malo-carte" data-a="malo" aria-label="Malo">${Personnages.dessin('malo', 'calme', 0, 'respire')}</button><p class="bulle parole" id="parole" hidden></p></div><section class="etiquette" id="etiquette">${etiquette()}</section>`;
   },
 /* ---------- 2. s'entraîner ---------- */
   entrainer() {
@@ -137,7 +149,8 @@ const VUES = {
     return `<section><div class="rang"><h2 class="g">Aujourd'hui</h2><span class="doux petit"><b>${j}</b> points sur ${E.set.but}</span></div><div class="barre"><i style="width:${Math.min(100, 100 * j / E.set.but)}%"></i></div><div class="pile">${rep ? c('data-a="reprendre"', 'play', 'Reprendre la séance', txt(`${rep.titre} : question ${rep.i + 1} sur ${rep.items.length}`)) : ''}
     ${c('data-a="reviser"', 'arrows-clockwise', 'Révision du jour', d ? 'Tes erreurs et tes mots, au bon moment' : tot ? txt(Repliques.dire('malo', 'rien', { ironie: iro() })) : 'Se remplit avec tes erreurs et tes nouveaux mots', d ? `<span class="badge">${d}</span>` : '')}
     ${c('data-a="faible"', 'target', f ? 'Ton point faible' : 'Le son qui trompe', f ? `${txt(M_.etape(f).t)} · ${Moteur.taux(E, f)} % de réussite` : '-é, -er, -ez, -ais : le piège numéro un')}
-    ${c('data-a="melange"', 'lightning', 'Mélange rapide', 'Dix questions, grammaire et vocabulaire')}</div></section>
+    ${c('data-a="melange"', 'shuffle', 'Mélange rapide', 'Dix questions, grammaire et vocabulaire')}
+    ${c('data-a="choixsansfin"', 'lightning', 'Sans fin', 'Un thème, autant de questions que tu veux')}</div></section>
     <section><h2>Jouer</h2><div class="jeux">${Jeux.liste.map(x => `<button data-a="jouer" data-j="${x.id}"><span class="vignette">${x.dessin()}</span><b>${txt(x.nom)}</b><span class="doux petit">${txt(x.resume)}</span></button>`).join('')}</div></section>
     <section><h2>Travailler</h2><div class="pile">
     ${c('data-a="conj"', 'gauge', 'Conjugueur', `${Object.keys(VERBES).length} verbes, 9 temps, séries sans fin`)}
@@ -150,8 +163,8 @@ const VUES = {
     const ch = (k, t) => `<button class="chip" role="tab" aria-selected="${rayon === k}" data-a="rayon" data-k="${k}">${t}</button>`;
     const lig = (e, a, t, s, x) => `<button class="ligne-carte" ${a}><img class="vig" src="${image('cartes', e.code)}" alt=""><span class="g"><b>${txt(t)}</b><span class="doux petit">${txt(s)}</span></span>${x || ic('caret-right', 1)}</button>`;
     return `<div class="defile" role="tablist">${ch('g', 'Grammaire')}${ch('l', 'Lectures')}${ch('v', 'Vocabulaire')}${ch('c', 'Verbes')}</div>${{
-      g: () => `<div class="pile">${voyage().etapes.map(e => lig(e, `data-a="fiche" data-e="${e.code}"`, e.t, e.s)).join('')}</div>`,
-      l: () => `<div class="pile">${voyage().etapes.map(e => { const f = E.e[e.code]?.n.l; return lig(e, `data-a="partie" data-e="${e.code}" data-n="l"`, e.l.t, e.th + (f != null ? ` · ${f} %` : ''), f != null ? ic('check', 1) : ''); }).join('')}</div>`,
+      g: () => `<div class="pile">${pretes().map(e => lig(e, `data-a="fiche" data-e="${e.code}"`, e.t, e.s)).join('')}</div>`,
+      l: () => `<div class="pile">${pretes().map(e => { const f = E.e[e.code]?.n.l; return lig(e, `data-a="partie" data-e="${e.code}" data-n="l"`, e.l.t, e.th + (f != null ? ` · ${f} %` : ''), f != null ? ic('check', 1) : ''); }).join('')}</div>`,
       v: () => `<label class="invisible" for="ch">Chercher un mot</label><input class="champ" id="ch" type="search" placeholder="Français ou espagnol" value="${esc(cherche)}" autocomplete="off"><div id="mots">${motsHtml()}</div>`,
       c: () => `<label class="petit doux" for="vb">Verbe</label><select class="champ" id="vb">${Object.keys(VERBES).sort((a, b) => a.localeCompare(b, 'fr')).map(v => `<option ${v === verbe ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select><div id="tabv">${verbeHtml()}</div>`
     }[rayon]()}`;
@@ -163,13 +176,13 @@ const VUES = {
     return `<div class="malle" id="malle">${ciel()}<div class="plan"><p class="serie">${sr > 1 ? `${sr} jours de série` : sr ? '1 jour de série' : 'Pas encore de série'}</p><p class="bulle zdit" id="zdit">${mdt(Repliques.dire('zelie', z, { ironie: iro(), n: z === 'serie' ? sr : pl(n, 'étape') }))}</p><div class="zelie" id="zelie">${Personnages.dessin('zelie', att.length ? 'joie' : 'calme', Math.min(sr, 5), 'respire')}</div>${VALISE}<div class="malo" id="malo">${Personnages.dessin('malo', 'calme', 0, 'respire')}</div><p class="bulle mdit ${att.length ? 'court' : ''}" id="mdit" aria-live="polite">${mdt(Repliques.dire('malo', m, { ironie: iro() }))}</p>${l.map(e => autocollant(e, sc[e.code], att)).join('')}</div></div><div class="deux"><button class="btn s g" data-a="album">Ouvrir la valise</button><button class="btn p g" data-a="partir">${n < voyage().etapes.length && E.oiseau[E.voyage] !== courante().code ? 'Partir pour ' + txt(courante().lieu) : 'Revenir à la carte'}</button></div>`;
   }
 };
-const APRES = { carte: () => { if (!couches.length) setTimeout(voler, 350); }, valise: () => mesurer() };
+const APRES = { carte: () => { Camera.monter(art(), E.voyage, choisie); if (!couches.length) setTimeout(voler, 350); }, valise: () => mesurer() };
 let rayon = ['g', 'l', 'v', 'c'].includes(Coffre.lire('rayon')) ? Coffre.lire('rayon') : 'g', cherche = '', verbe = 'aller';
 const faible = () => Object.keys(E.e).filter(c => E.e[c].h.length >= 8).sort((a, b) => Moteur.taux(E, a) - Moteur.taux(E, b))[0];
 const plat = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe');
 function motsHtml() {
   const q = plat(cherche.trim());
-  return voyage().etapes.map(e => { const l = e.v.filter(v => !q || plat(v[1] + ' ' + v[2]).includes(q)); return l.length ? `<section><h2>${txt(e.th)}</h2><ul class="liste">${l.map(v => { const b = E.srs[`${e.code}-${v[0]}`]?.[0] || 0; return `<li><span class="g"><b>${txt(v[1])}</b><br><span class="doux">${txt(v[2])}</span></span><span class="boites" role="img" aria-label="Maîtrise ${b} sur 5">${[0, 1, 2, 3, 4].map(k => `<i class="${k < b ? 'on' : ''}"></i>`).join('')}</span>${hp(v[1])}</li>`; }).join('')}</ul></section>` : ''; }).join('') || `<p class="doux">Aucun mot trouvé pour « ${esc(cherche)} ».</p>`;
+  return pretes().map(e => { const l = e.v.filter(v => !q || plat(v[1] + ' ' + v[2]).includes(q)); return l.length ? `<section><h2>${txt(e.th)}</h2><ul class="liste">${l.map(v => { const b = E.srs[`${e.code}-${v[0]}`]?.[0] || 0; return `<li><span class="g"><b>${txt(v[1])}</b><br><span class="doux">${txt(v[2])}</span></span><span class="boites" role="img" aria-label="Maîtrise ${b} sur 5">${[0, 1, 2, 3, 4].map(k => `<i class="${k < b ? 'on' : ''}"></i>`).join('')}</span>${hp(v[1])}</li>`; }).join('')}</ul></section>` : ''; }).join('') || `<p class="doux">Aucun mot trouvé pour « ${esc(cherche)} ».</p>`;
 }
 function verbeHtml() {
   const v = VERBES[verbe]; return `<div class="rang"><h2 class="g">${esc(verbe)} <span class="doux petit">${esc(v[0])}</span></h2><span class="badge">${v[1] === 'a' ? 'avoir' : 'être'} + ${esc(v[7])}</span></div><div class="temps">${Object.keys(Moteur.TEMPS).map(t => `<div class="bloc"><h3>${maj1(Moteur.TEMPS[t])}</h3>${[0, 1, 2, 3, 4, 5].map(p => { const f = Moteur.conjuguer(verbe, t, p)[0]; return `<div>${Moteur.sujet(p, f, t === 'S' || t === 'X')}<b>${f}</b></div>`; }).join('')}</div>`).join('')}</div>`;
@@ -190,7 +203,7 @@ function autocollant(e, p, att) {
 }
 let echelle = 1;
 function mesurer() { const m = $('#malle'); if (!m) return; echelle = Math.min(m.clientWidth / 390, m.clientHeight / 660); const p = $('.plan', m); p.style.transform = `scale(${echelle})`; p.style.left = (m.clientWidth - 390 * echelle) / 2 + 'px'; p.style.top = (m.clientHeight - 660 * echelle) + 'px'; $('.ciel', m).style.cssText = `width:${390 * echelle}px;height:${660 * echelle}px;left:${(m.clientWidth - 390 * echelle) / 2}px`; }
-addEventListener('resize', () => { mesurer(); if (document.activeElement?.id === 'rep') $('#rep').scrollIntoView({ block: 'center' }); }); // le clavier vient de s'ouvrir
+addEventListener('resize', () => { mesurer(); Camera.recaler(choisie); if (document.activeElement?.id === 'rep') $('#rep').scrollIntoView({ block: 'center' }); }); // le clavier vient de s'ouvrir
 const surValise = (x, y) => x > -4 && x < 310 && y > 276 && y < 470;
 function poser(code, x, y, a) {
   const c = E.colle[E.voyage] ||= {}, neuf = !c[code], z = 1 + Math.max(0, ...Object.values(c).map(p => p[3])); c[code] = [Math.round(x), Math.round(y), a, Math.min(z, 1e6)]; sauver();
@@ -221,13 +234,15 @@ function taper(b) { // toucher : coller tout seul, puis tourner
 function ouvrirEtape(code) {
   const c = empiler('etape', '', { nom: 'etape', rendre: () => { c.innerHTML = etapeHtml(code); } }); c.innerHTML = etapeHtml(code);
 }
-const ICONE = { a: 'lightbulb', v: 'cards', b: 'barbell', l: 'article', p: 'envelope-simple', z: 'trophy' };
+const ICONE = { a: 'lightbulb', v: 'cards', b: 'barbell', c: 'target', l: 'article', p: 'envelope-simple', z: 'trophy' };
 function etapeHtml(code) {
-  const e = M_.etape(code), n = E.e[code]?.n || {}, f = Moteur.finie(E, code), pret = ['a', 'v', 'b', 'l'].every(p => n[p] != null), nv = Moteur.partieSuivante(E, code);
-  const sous = { a: `${e.a.length} questions pour comprendre la règle`, v: e.th, b: `${e.b.length + 1} questions, tous les types`, l: e.l.t, p: pret || f ? 'Quatre mots à écrire, un autocollant à gagner' : 'Après les quatre autres parties' };
+  const e = M_.etape(code), n = E.e[code]?.n || {}, f = Moteur.finie(E, code), pret = Moteur.parties(code).every(p => p === 'p' || n[p] != null), nv = Moteur.partieSuivante(E, code);
+  const sous = { a: `${e.a.length} questions pour comprendre la règle`, v: e.th, b: `${e.b.length + 1} questions, tous les types`, c: e.c ? `${e.c.length + 1} questions, textes à trous compris` : '', l: e.l.t, p: pret || f ? 'Quatre mots à écrire, un autocollant à gagner' : 'Après toutes les autres parties' };
   return `<header class="tete"><button class="ico" data-a="retour" aria-label="Fermer">${ic('x', 1)}</button><h2 class="g centre">Étape ${e.i + 1} sur ${e.voyage.etapes.length}</h2><span class="ico"></span></header><div class="corps"><div class="feuillet"><div class="une grande"><button class="${f ? '' : 'sepia'}" data-a="zoom" data-e="${code}" aria-label="Agrandir la carte postale"><img src="${image('cartes', code)}" alt=""></button><div><p class="doux petit">${txt(e.region)}</p><h1>${txt(e.lieu)}</h1><p><b>${txt(e.t)}</b><br>${txt(e.s)}</p></div></div><p>${txt(e.fait)}</p>
   <button class="btn s large" data-a="fiche" data-e="${code}">${ic('book-bookmark')}Lire la fiche de grammaire</button>
-  <ol class="billets">${Object.keys(Moteur.PARTIES).map(p => { const ferme = p === 'p' && !pret && !f; return `<li><button class="billet ${n[p] != null ? 'fait' : p === nv ? 'ici' : ''}" data-a="partie" data-e="${code}" data-n="${p}" ${ferme ? 'disabled' : ''}><span class="talon">${ic(ferme ? 'lock-simple' : ICONE[p])}</span><span class="g"><b>${Moteur.PARTIES[p]}</b><span class="petit">${txt(sous[p])}</span></span><b class="note">${n[p] != null ? n[p] + ' %' : p === nv && !ferme ? ic('caret-right', 1) : ''}</b></button></li>`; }).join('')}</ol>
+  <ol class="billets">${Moteur.parties(code).map(p => { const ferme = p === 'p' && !pret && !f; return `<li><button class="billet ${n[p] != null ? 'fait' : p === nv ? 'ici' : ''}" data-a="partie" data-e="${code}" data-n="${p}" ${ferme ? 'disabled' : ''}><span class="talon">${ic(ferme ? 'lock-simple' : ICONE[p])}</span><span class="g"><b>${Moteur.PARTIES[p]}</b><span class="petit">${txt(sous[p])}</span></span><b class="note">${n[p] != null ? n[p] + ' %' : p === nv && !ferme ? ic('caret-right', 1) : ''}</b></button></li>`; }).join('')}</ol>
+  <button class="btn s large" data-a="sansfin" data-e="${code}">${ic('lightning')}S'entraîner sans fin</button>${e.w ? `<button class="btn s large" data-a="sujet" data-i="${code}">${ic('note-pencil')}Écrire : ${txt(e.w.t)}</button>` : ''}
+  ${e.ch ? `<section class="bloc parler"><h2>${txt(e.voyage.id === 'suisse' ? 'En Suisse, on dit' : 'Ici, on dit')}</h2><dl>${e.ch.mots.map(([a, b]) => `<div><dt>${txt(a)}</dt><dd>${txt(b)}</dd></div>`).join('')}</dl>${e.ch.note ? `<p class="petit doux">${mdt(e.ch.note)}</p>` : ''}<p class="petit doux">À reconnaître seulement : tes réponses restent en français commun.</p></section>` : ''}
   ${f ? `<button class="btn t" data-a="partie" data-e="${code}" data-n="z">${ic('trophy')}Bilan : tout mélangé${n.z != null ? ` (${n.z} %)` : ''}</button>` : ''}</div></div>`;
 }
 function ouvrirZoom(code) {
@@ -241,7 +256,7 @@ function progresHtml() {
   const js = [...Array(7)].map((_, i) => Moteur.jour(i - 6)), v = js.map(j => E.jours[j] || 0), mx = Math.max(...v, E.set.but), sr = Moteur.serieJours(E.jours), L = 'DLMMJVS', acquis = Object.entries(E.srs).filter(([k, x]) => Moteur.ITEMS[k]?.[1] === 'v' && x[0] >= 3).length;
   return `${enTete('Mes progrès')}<div class="corps"><div class="feuillet"><section class="bloc"><div class="rang"><div class="g"><div class="doux petit">Points cette semaine</div><div class="num">${v.reduce((a, b) => a + b, 0)}</div></div><div class="g"><div class="doux petit">Série en cours</div><div class="num">${pl(sr, 'jour')}</div></div></div><div class="bars">${v.map((n, i) => `<i class="${i === 6 ? 'a' : ''}" style="height:${100 * n / mx}%">${n || i === 6 ? `<b>${n}</b>` : ''}</i>`).join('')}</div><div class="jours">${js.map((j, i) => `<span>${i === 6 ? 'Auj.' : L[new Date(j + 'T12:00').getDay()]}</span>`).join('')}</div></section>
   <div class="trio">${[[E.nb, 'réponses'], [(E.nb ? Math.round(100 * E.bon / E.nb) : 0) + ' %', 'de réussite'], [acquis, 'mots acquis']].map(([n, t]) => `<div class="bloc"><div class="num">${n}</div><div class="doux petit">${t}</div></div>`).join('')}</div>
-  <section><h2>Maîtrise par étape</h2><div class="pile12">${voyage().etapes.map(e => { const t = Moteur.taux(E, e.code); return `<div><div class="rang petit"><span class="g"><b>${txt(e.lieu)}</b> · ${txt(e.t)}</span><span class="doux">${t === null ? 'à découvrir' : t + ' %'}</span></div><div class="barre"><i style="width:${t ?? 0}%"></i></div></div>`; }).join('')}</div><p class="doux petit">Calculé sur tes 25 dernières réponses par étape.</p></section></div></div>`;
+  <section><h2>Maîtrise par étape</h2><div class="pile12">${pretes().map(e => { const t = Moteur.taux(E, e.code); return `<div><div class="rang petit"><span class="g"><b>${txt(e.lieu)}</b> · ${txt(e.t)}</span><span class="doux">${t === null ? 'à découvrir' : t + ' %'}</span></div><div class="barre"><i style="width:${t ?? 0}%"></i></div></div>`; }).join('')}</div><p class="doux petit">Calculé sur tes 25 dernières réponses par étape.</p></section></div></div>`;
 }
 function reglagesHtml() {
   const sw = (k, t, s = '') => `<button class="regle" role="switch" aria-checked="${!!E.set[k]}" data-a="regle" data-k="${k}"><span class="g">${t}${s ? `<span class="doux petit">${s}</span>` : ''}</span><span class="sw"></span></button>`, v = Voix.fr();
@@ -249,9 +264,9 @@ function reglagesHtml() {
   return `${enTete('Réglages')}<div class="corps"><div class="feuillet"><section><h2>Affichage</h2><div class="bloc"><div class="regle"><span class="g">Thème</span></div><div class="rang tt">${choix('theme', [['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']])}</div></div></section>
   <section><h2>Jeu</h2><div class="bloc"><div class="regle"><span class="g">Points par jour</span><span class="rang nr">${choix('but', [[15, '15'], [30, '30'], [60, '60']])}</span></div>${sw('ironie', 'Ironie de Malo et Zélie', 'La règle de grammaire reste toujours affichée')}${sw('strict', 'Refuser les accents oubliés')}${sw('sons', 'Sons')}${sw('vibre', 'Vibration')}<div class="regle"><span class="g">Voix française<span class="doux petit">${v ? (v.localService ? 'Installée : elle marche sans connexion' : 'Trouvée, mais elle a besoin de connexion') : "Absente. À installer dans les réglages d'Android, « Synthèse vocale »"}</span></span>${hp('Bonjour ! Je suis prête pour les dictées.')}</div></div></section>
   <section><h2>Mes données</h2><p class="doux petit">Tout reste sur ce téléphone. Fais une sauvegarde de temps en temps.</p><div class="pile"><button class="btn s large" data-a="exporter">${ic('download-simple')}Exporter une sauvegarde</button><button class="btn s large" data-a="importer">${ic('upload-simple')}Importer une sauvegarde</button><button class="btn t" data-a="coller">${ic('clipboard-text')}Reprendre mes progrès de l'ancien Déclic</button><button class="btn t" data-a="effacer">${ic('trash')}Effacer mes progrès</button></div></section>
-  <section><button class="btn s large" data-a="aide">${ic('question')}Aide</button></section><p class="doux petit">Déclic ${VERSION_APP}. Conjugaisons : données du Lefff. Icônes : Phosphor. Polices : Manrope, Josefin Sans, Almendra et Patrick Hand (licence OFL).</p></div></div>`;
+  <section><button class="btn s large" data-a="aide">${ic('question')}Aide</button></section><p class="doux petit">Déclic ${VERSION_APP}. Conjugaisons : données du Lefff. Montagnes suisses : d'après le relief de swisstopo. Icônes : Phosphor. Polices : Manrope, Josefin Sans, Almendra et Patrick Hand (licence OFL).</p></div></div>`;
 }
-const AIDE = [['map-trifold', 'La carte', "Touche une étape pour la choisir. Chaque étape a cinq parties ; la dernière est la carte postale. Toutes les étapes sont ouvertes : l'ordre est libre."], ['envelope-simple', 'Le bec de Malo', 'Chaque bonne réponse ajoute une lettre. Quatre de suite : tournée livrée, trois points de plus. Une erreur, et le bec se vide.'], ['suitcase-rolling', 'La valise', "Une étape finie donne un autocollant. Fais-le glisser sur la valise, touche-le pour le tourner. Les cartes postales sont à l'intérieur."], ['arrows-clockwise', 'La révision', 'Tes erreurs reviennent après un jour, puis trois, sept, seize, trente-cinq et quatre-vingts jours.'], ['flame', 'La série', "L'écharpe de Zélie s'allonge avec tes jours de suite."], ['headphones', 'Sans connexion', "Tout marche en mode avion. Pour les dictées, la voix française doit être installée sur le téléphone."]];
+const AIDE = [['map-trifold', 'La carte', "Touche une étape pour la choisir. Chaque étape a cinq ou six parties ; la dernière est la carte postale. Toutes les étapes sont ouvertes : l'ordre est libre. En Suisse, la loupe montre le pays entier ou de près ; de près, fais glisser la carte."], ['envelope-simple', 'Le bec de Malo', 'Chaque bonne réponse ajoute une lettre. Quatre de suite : tournée livrée, trois points de plus. Une erreur, et le bec se vide.'], ['suitcase-rolling', 'La valise', "Une étape finie donne un autocollant. Fais-le glisser sur la valise, touche-le pour le tourner. Les cartes postales sont à l'intérieur."], ['arrows-clockwise', 'La révision', 'Tes erreurs reviennent après un jour, puis trois, sept, seize, trente-cinq et quatre-vingts jours.'], ['flame', 'La série', "L'écharpe de Zélie s'allonge avec tes jours de suite."], ['headphones', 'Sans connexion', "Tout marche en mode avion. Pour les dictées, la voix française doit être installée sur le téléphone."]];
 function reglerConj() {
   const c = (l, k, s) => l.map(([v, t]) => `<button class="chip" data-a="cj" data-k="${k}" data-v="${v}" aria-pressed="${s(v)}">${t}</button>`).join('');
   return `<h1>Conjugueur</h1><h3>Temps</h3><div class="rang">${c(Object.entries(Moteur.TEMPS).map(([k, t]) => [k, maj1(t)]), 'temps', v => conj.temps.includes(v))}</div><h3>Verbes</h3><div class="rang">${c(Object.entries(Moteur.GROUPES).map(([k, g]) => [k, g[0]]), 'groupe', v => conj.groupe === v)}</div><h3>Personnes</h3><div class="rang">${c([['tout', 'Toutes'], ['jv', 'Seulement je et vous']], 'pers', v => conj.pers === v)}</div><button class="btn p large" data-a="conjgo">Commencer</button>`;
@@ -282,8 +297,8 @@ function importer(t) {
 }
 Object.assign(Actions, {
   retour: () => history.back(), onglet: d => onglet(d.p), dire: d => Voix.dire(d.t, !!d.l),
-  choisir(d) { choisie = d.e; $$('.point').forEach(p => p.classList.toggle('choisi', p.dataset.e === d.e)); $$('.nom').forEach(p => p.classList.toggle('choisi', p.dataset.nom === d.e)); $('#etiquette').innerHTML = etiquette(); },
-  etape: d => ouvrirEtape(d.e), partie: d => commencer(d.e, d.n), fiche: d => montrerFiche(d.e), zoom: d => ouvrirZoom(d.e), tourner() { $('.poste.nuit .carton').classList.toggle('dos'); },
+  choisir(d) { choisie = d.e; $$('.point').forEach(p => p.classList.toggle('choisi', p.dataset.e === d.e)); $$('.nom').forEach(p => p.classList.toggle('choisi', p.dataset.nom === d.e)); $('#etiquette').innerHTML = etiquette(); Camera.suivre(d.e, d.z); },
+  etape: d => M_.etape(d.e).bientot ? ouvrirZoom(d.e) : ouvrirEtape(d.e), partie: d => commencer(d.e, d.n), fiche: d => montrerFiche(d.e), zoom: d => ouvrirZoom(d.e), tourner() { $('.poste.nuit .carton').classList.toggle('dos'); },
   async apresfiche(d) { await fermer(1); const e = M_.etape(d.e); lancer(`${e.lieu} · ${Moteur.PARTIES[d.n]}`, Moteur.lecon(d.e, d.n), [d.e, d.n]); },
   malo: () => parler('malo'), oiseau: () => parler('zelie'), curiosite: d => { const [neutre, pique] = voyage().curiosites[d.k]; parler('malo', iro() ? pique : neutre + '.'); },
   voyages() {
@@ -293,12 +308,15 @@ Object.assign(Actions, {
   progres() { empiler('', progresHtml()); }, reglages() { const c = empiler('', reglagesHtml(), { rendre: () => { const s = $('.corps', c), y = s.scrollTop; c.innerHTML = reglagesHtml(); $('.corps', c).scrollTop = y; } }); },
   aide() { empiler('', `${enTete('Aide')}<div class="corps"><div class="feuillet">${AIDE.map(([i, t, x]) => `<div class="rang nr haut"><span class="lead">${ic(i)}</span><div class="g"><h3>${txt(t)}</h3><p>${txt(x)}</p></div></div>`).join('')}</div></div>`); },
   reviser() { let l = Moteur.dus(E.srs); if (!l.length) l = Object.keys(E.srs).sort((a, b) => E.srs[a][1] < E.srs[b][1] ? -1 : 1); lancer('Révision du jour', Moteur.melange(parId(l.slice(0, 15)))); },
-  faible() { const e = M_.etape(faible()) || voyage().etapes[0]; lancer(e.t, Moteur.melange([...e.a, ...e.b]).slice(0, 12).map(l => Moteur.deLigne(e, l))); },
+  faible() { const e = M_.etape(faible()) || pretes()[0]; lancer(e.t, Moteur.melange([...e.a, ...e.b, ...(e.c || [])]).slice(0, 12).map(l => Moteur.deLigne(e, l))); },
+  sansfin(d) { const e = M_.etape(d.e); if (couches.at(-1)?.el.classList.contains('feuille')) return fermer(1).then(() => lancerSansFin([e.code], `Sans fin · ${e.lieu}`)); lancerSansFin([e.code], `Sans fin · ${e.lieu}`); },
+  async toutsansfin() { await fermer(1); const l = pretes(), c = l.filter(e => suivi_(e.code).length); lancerSansFin((c.length ? c : l.slice(0, 1)).map(e => e.code), 'Sans fin'); },
+  choixsansfin() { feuille(`<h1>Sans fin</h1><p class="doux petit">Choisis un thème. Tes erreurs reviennent plus souvent, et tu t'arrêtes quand tu veux.</p><div class="pile"><button class="ligne-carte" data-a="toutsansfin"><span class="lead">${ic('shuffle')}</span><span class="g"><b>Tout mélanger</b><span class="doux petit">Les étapes que tu as commencées</span></span>${ic('caret-right', 1)}</button>${pretes().map(e => `<button class="ligne-carte" data-a="sansfin" data-e="${e.code}"><img class="vig" src="${image('cartes', e.code)}" alt=""><span class="g"><b>${txt(e.t)}</b><span class="doux petit">${txt(e.s)}</span></span>${ic('caret-right', 1)}</button>`).join('')}</div>`); },
   melange() {
-    const v = voyage().etapes, c = v.filter(e => suivi_(e.code).length), l = c.length ? c : v.slice(0, 3), t = [];
-    for (let i = 0; t.length < 10 && i < 60; i++) { const e = l[Moteur.hasard(l.length)], q = i % 2 ? e.a : e.b, it = i % 5 < 3 ? Moteur.deLigne(e, q[Moteur.hasard(q.length)]) : Moteur.deMot(e, e.v[Moteur.hasard(e.v.length)], 'phrase'); if (!t.some(x => x.id === it.id)) t.push(it); } lancer('Mélange rapide', t);
+    const v = pretes(), c = v.filter(e => suivi_(e.code).length), l = c.length ? c : v.slice(0, 3), t = [];
+    for (let i = 0; t.length < 10 && i < 60; i++) { const e = l[Moteur.hasard(l.length)], q = i % 2 ? e.a : [...e.b, ...(e.c || [])], it = i % 5 < 3 ? Moteur.deLigne(e, q[Moteur.hasard(q.length)]) : Moteur.deMot(e, e.v[Moteur.hasard(e.v.length)], 'phrase'); if (!t.some(x => x.id === it.id)) t.push(it); } lancer('Mélange rapide', t);
   },
-  dictees() { if (!Voix.fr()) return info('Il manque une voix française', "Dans les réglages d'Android, cherche « Synthèse vocale » et installe le français. Les dictées marcheront ensuite, même sans connexion."); lancer('Dictées', Moteur.melange(voyage().etapes.flatMap(e => e.d.map(l => Moteur.dictee(e, l)))).slice(0, 6)); },
+  dictees() { if (!Voix.fr()) return info('Il manque une voix française', "Dans les réglages d'Android, cherche « Synthèse vocale » et installe le français. Les dictées marcheront ensuite, même sans connexion."); lancer('Dictées', Moteur.melange(pretes().flatMap(e => e.d.map(l => Moteur.dictee(e, l)))).slice(0, 6)); },
   fauxamis: () => lancer('Faux amis', Moteur.melange(Catalogue.fauxAmis).slice(0, 12).map(Moteur.fauxAmi)),
   conj() { feuille(reglerConj()); },
   cj(d) { if (d.k === 'temps') { const t = conj.temps, n = t.includes(d.v) ? t.filter(x => x !== d.v) : [...t, d.v]; if (n.length) conj.temps = n; } else conj[d.k] = d.v; Coffre.ecrire('conj', conj); const b = $('.boite', couches.at(-1).el), y = b.scrollTop; b.innerHTML = reglerConj(); b.scrollTop = y; },
@@ -321,17 +339,18 @@ Object.assign(Actions, {
   async effacerok() { const s = E.set; Coffre.vider(); E = Moteur.etat(); E.set = s; sauver(); choisie = null; await fermer(couches.length); }
 });
 let muet;
-function parler(qui, texte) { const p = $('#parole'); if (!p) return; p.innerHTML = mdt(texte || Repliques.dire(qui, 'carte', { ironie: iro() })); p.className = 'bulle parole ' + qui; p.hidden = false; clearTimeout(muet); muet = setTimeout(() => { p.hidden = true; }, 4200); }
+function parler(qui, texte) { const p = $('#parole'); if (!p) return; p.innerHTML = mdt(texte || Repliques.dire(qui, 'carte', { ironie: iro(), propres: voyage().repliques?.[qui] })); p.className = 'bulle parole ' + qui; p.hidden = false; clearTimeout(muet); muet = setTimeout(() => { p.hidden = true; }, 4200); }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { if (!b.disabled) Actions[b.dataset.a]?.(b.dataset, b); return; } if (e.target.classList?.contains('feuille')) history.back(); });
 document.addEventListener('pointerdown', e => { if (e.target.closest('.accents')) e.preventDefault(); });
-document.addEventListener('input', e => { const c = e.target; if (c.id === 'rep') majPret(); else if (c.id === 'ch') { cherche = c.value; $('#mots').innerHTML = motsHtml(); } else if (c.id === 'redac') { Coffre.ecrire('texte-' + sujet.id, c.value || null); compterMots(); } });
+document.addEventListener('input', e => { const c = e.target; if (c.id === 'rep' || c.classList.contains('blanc')) majPret(); else if (c.id === 'ch') { cherche = c.value; $('#mots').innerHTML = motsHtml(); } else if (c.id === 'redac') { Coffre.ecrire('texte-' + sujet.id, c.value || null); compterMots(); } });
 document.addEventListener('change', async e => { if (e.target.id === 'vb') { verbe = e.target.value; $('#tabv').innerHTML = verbeHtml(); } else if (e.target.id === 'fichier') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 5e6) return info('Fichier trop grand', "Ce n'est pas une sauvegarde de Déclic."); importer(await f.text()); } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && couches.length) return history.back();
   const c = e.target.closest?.('[data-colle],g[data-a]');
   if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return c.dataset.colle ? taper(c) : c.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
   if (!Q || Q.fini || couches.at(-1)?.nom !== 'seance') return;
+  if (e.key === 'Enter' && e.target.classList.contains('blanc') && !e.isComposing) { e.preventDefault(); const l = $$('.blanc', Q.el), v = l.slice(l.indexOf(e.target) + 1).concat(l).find(x => !x.value.trim()); if (v) v.focus(); else Actions.verifier(); return; }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (e.target.id === 'rep' || e.target.dataset?.a === 'opt')) { e.preventDefault(); if (!$('[data-a="verifier"]')?.disabled) Actions.verifier(); }
   else if (Q.it.k === 'q' && /^[1-4]$/.test(e.key)) $$('.choix .opt')[e.key - 1]?.click();
 });

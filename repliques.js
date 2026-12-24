@@ -51,8 +51,8 @@ zelie: {
 } };
 const recentes = [];
 /* Une réplique au hasard, en évitant les dernières dites. Sans ironie, la version neutre, ou rien. */
-function dire(qui, quoi, { ironie = true, n = '', autres = [] } = {}) {
-  const l = ironie ? [...(R[qui][quoi] || []), ...autres] : N[qui][quoi] || []; if (!l.length) return '';
+function dire(qui, quoi, { ironie = true, n = '', autres = [], propres = null } = {}) {
+  const l = ironie ? [...(propres || R[qui][quoi] || []), ...autres] : N[qui][quoi] || []; if (!l.length) return '';
   const f = l.filter(x => !recentes.includes(x)), c = f.length ? f : l, x = c[Math.floor(Math.random() * c.length)];
   recentes.push(x); if (recentes.length > 10) recentes.shift();
   return x.replace(/\{n\}/g, n);

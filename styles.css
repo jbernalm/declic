@@ -74,6 +74,12 @@ img{display:block;max-width:100%}
 .fond{position:absolute;inset:0;width:100%;height:100%;overflow:visible;font-family:Manrope,sans-serif}
 .point{cursor:pointer}.point:focus{outline:0}.point:focus-visible .vue,.point.choisi .vue{filter:none}.nom{font:700 13.5px Almendra,sans-serif;fill:var(--k-encre);stroke:var(--k-terre);stroke-width:4px;stroke-linejoin:round;paint-order:stroke}.numero{font:800 8.5px Manrope,sans-serif;fill:var(--k-terre)}.textes text{font-family:Patrick,cursive;fill:var(--k-encre);text-anchor:middle}.textes .pique{opacity:.82}.vivant{cursor:pointer}.vivant:focus{outline:0}.vivant:focus-visible{outline:2px solid var(--k-croix)}.croix{animation:invite 1.6s ease-in-out infinite}.bords{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);pointer-events:none}.points-cardinaux{font:700 9px Almendra,sans-serif;fill:var(--k-encre)}.serpent{animation-duration:2.6s}.baleine{animation-duration:3.2s}
 .nom.choisi{fill:var(--k-croix);font-size:15px}.noms{pointer-events:none}.point.choisi .vue{transform-box:fill-box;transform-origin:50% 100%;animation:bond .45s ease-out}.point:focus-visible .vue{outline:3px solid var(--c-acento-trazo);outline-offset:3px}
+/* grande carte (camera.js) */
+.vaste{touch-action:none;user-select:none;-webkit-user-select:none}.camera{position:absolute;left:0;top:0;transform-origin:0 0;--k:1;--o:1}.camera>*{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none}.camera .sol{pointer-events:none}.camera .trace{overflow:visible}.camera.bouge,.camera.bouge .trace{will-change:transform}
+.fixe{transform:scale(var(--k,1))}.taille{transform:scale(var(--o,1))}
+.vaste .piste{stroke-width:calc(2.4px*var(--k));stroke-dasharray:calc(.1px*var(--k)) calc(6px*var(--k))}.vaste .fond-piste{stroke-width:calc(4.8px*var(--k));stroke-opacity:.82}.vaste .faite{stroke-width:calc(2.8px*var(--k));stroke-dasharray:calc(8px*var(--k)) calc(6px*var(--k))}
+.vaste .noms{pointer-events:auto}.vaste .nom{cursor:pointer}.vaste .place{transform:translate(var(--ax),var(--ay))}.vaste.loin .place{transform:translate(var(--bx),var(--by)) scale(.66)}.vaste.loin .cible{r:15px;cy:0}.vaste .de-loin,.vaste.loin .de-pres{display:none}.vaste.loin .de-loin{display:inline}.vaste.loin .nom{font-size:12.6px}.vaste .nom.choisi{font-size:14.5px}.vaste.loin .nom.choisi{font-size:13.2px}
+.loupe{position:absolute;right:18px;top:18px;background:var(--c-dominante);border:1px solid var(--c-trait);border-radius:50%;width:46px;height:46px;display:grid;place-items:center}
 .boussole{position:absolute;right:20px;bottom:16px;width:84px;height:84px}
 .malo-carte{position:absolute;left:10px;bottom:5px;width:clamp(74px,25vw,104px);aspect-ratio:410/500}
 @container (max-height:450px){.boussole{width:58px;height:58px;right:14px;bottom:12px}.malo-carte{width:62px}}
@@ -173,3 +179,9 @@ img{display:block;max-width:100%}
 .medaillon,[data-tema=oscuro] .medaillon{width:226px;height:245px;border-radius:0;border:0;outline:0;background:var(--im-niche) center/100% 100% no-repeat;padding:36px 26px 4px}
 .serie{top:190px}
 .loco{width:76px;height:66px;margin:-10px 0 12px}.coffre{left:12px;top:268px;width:366px;height:270px}
+/* ---------- texte à trous ---------- */
+.lacunes{font-size:18px;line-height:2.15;font-weight:500}.lacune,.colle,.corrige.juste{white-space:nowrap}.lacune.long{white-space:normal}.lacune i{white-space:normal;font-size:14px;color:var(--c-tinta-suave)}
+.blanc{font:700 17px/1.2 Manrope,sans-serif;color:var(--c-tinta);background:var(--c-dominante);border:0;border-bottom:2.5px solid var(--c-secundario);border-radius:6px 6px 0 0;padding:6px 6px 4px;max-width:46vw;height:36px;text-align:center}.blanc:focus{outline:2px solid var(--c-secundario);outline-offset:1px}
+.corrige{font-weight:800;padding:2px 6px;border-radius:6px;white-space:normal}.corrige.juste{background:var(--c-secundario-tenue)}.corrige.rate{color:var(--c-faute-texte)}.corrige s{font-weight:500;opacity:.75}
+/* ---------- « ici, on dit » ---------- */
+.parler dl{margin:0 0 8px}.parler dl div{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--c-borde)}.parler dt{font-weight:800;flex:0 0 42%}.parler dd{margin:0}

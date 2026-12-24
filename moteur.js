@@ -9,7 +9,7 @@ const jour = (d = 0) => { const x = new Date(); x.setDate(x.getDate() + d); retu
 
 /* ---- index du contenu ---- */
 const ETAPES = {}, ITEMS = {}; // code -> étape ; identifiant complet -> [étape, partie, ligne]
-for (const v of Catalogue.voyages) for (const e of v.etapes) { ETAPES[e.code] = e; for (const p of ['a', 'b', 'v', 'd']) for (const l of e[p]) ITEMS[`${e.code}-${l[0]}`] = [e, p, l]; }
+for (const v of Catalogue.voyages) for (const e of v.etapes) { ETAPES[e.code] = e; for (const p of ['a', 'b', 'c', 'v', 'd']) for (const l of e[p] || []) ITEMS[`${e.code}-${l[0]}`] = [e, p, l]; }
 const FAUX = Object.fromEntries(FA.map(l => [l[0], l]));
 
 /* ---- comparer ---- */
@@ -84,12 +84,16 @@ function serieConj({ temps, groupe, pers }, n = 12) {
 
 
 /* ---- exercices : un identifiant donne toujours le même exercice ---- */
-const TITRES = { q: 'Choisis la bonne réponse', t: 'Complète la phrase', o: 'Forme le train : traduis en français', e: "Touche l'erreur, puis corrige-la", r: 'Transforme la phrase' };
+const TITRES = { q: 'Choisis la bonne réponse', t: 'Complète la phrase', o: 'Forme le train : traduis en français', e: "Touche l'erreur, puis corrige-la", r: 'Transforme la phrase', g: 'Complète le texte' };
 const etoile = s => s.replace(/\*/g, ''), etoiles = s => [...s.matchAll(/\*([^*]+)\*/g)].map(m => m[1]);
 function deLigne(e, l) {
   const [n, k, p, r, s, z] = l, b = { k, id: `${e.code}-${n}`, j: `x|${e.code}-${n}`, e: e.code, titre: TITRES[k] };
   if (k === 'q') return { ...b, p, a: [r[0]], o: melange(r), x: s };
   if (k === 't' || k === 'e') return { ...b, p, a: variantes(r), x: s };
+  if (k === 'g') { // {réponse|variante::indice} -> trous, dans l'ordre
+    const m = r.split(/(\{[^}]+\})/).filter(Boolean).map(x => { if (x[0] !== '{') return x; const [v, i] = x.slice(1, -1).split('::'); return { r: variantes(v), i }; }), t = m.filter(x => x.r);
+    return { ...b, nom: p, p: r, morceaux: m, trous: t, a: [t.map(x => x.r[0]).join(' · ')], x: s };
+  }
   if (k === 'r') return { ...b, titre: p, p: r, a: variantes(s), x: z };
   return { ...b, p, a: variantes(r), o: melange([...variantes(r)[0].split(' '), ...s]), x: z };
 }
@@ -129,15 +133,17 @@ function deJeton(j) {
   return null;
 }
 /* Parties d'une étape. La carte postale (p) a son propre écran ; le bilan (z) est facultatif. */
-const PARTIES = { a: 'Découvrir', v: 'Vocabulaire', b: 'Pratiquer', l: 'Lecture', p: 'Carte postale' };
+const PARTIES = { a: 'Découvrir', v: 'Vocabulaire', b: 'Pratiquer', c: 'Approfondir', l: 'Lecture', p: 'Carte postale' };
+const parties = code => Object.keys(PARTIES).filter(p => p !== 'c' || ETAPES[code]?.c); // « Approfondir » n'existe que si l'étape a une liste c
 function lecon(code, n) {
   const e = ETAPES[code], L = ligne(e), V = m => l => deMot(e, l, m);
   if (n === 'a') return e.a.map(L);
   if (n === 'b') return [...melange(e.b).map(L), dictee(e, e.d[0])];
+  if (n === 'c') return [...melange(e.c).map(L), dictee(e, e.d[1])];
   if (n === 'l') return lecture(e);
   if (n === 'v') { const o = melange(e.v); return [paires(e, o.slice(0, 5)), ...o.slice(0, 3).map(V('mot')), paires(e, o.slice(5, 10)), ...o.slice(5, 8).map(V('mot')), ...o.slice(10, 14).map(V('sens')), ...o.slice(0, 5).map(V('phrase'))]; }
   const av = e.i ? e.voyage.etapes[hasard(e.i)] : null;
-  return melange([...prendre(e.a, 3).map(L), ...prendre(e.b, 6).map(L), ...prendre(e.v, 3).map(V('phrase')), dictee(e, e.d[Math.min(e.d.length - 1, 1 + hasard(2))]), ...(av ? [deLigne(av, av.b[hasard(av.b.length)])] : [])]);
+  return melange([...prendre(e.a, 3).map(L), ...prendre([...e.b, ...(e.c || [])], 6).map(L), ...prendre(e.v, 3).map(V('phrase')), dictee(e, e.d[Math.min(e.d.length - 1, 1 + hasard(2))]), ...(av ? [deLigne(av, av.b[hasard(av.b.length)])] : [])]);
 }
 /* Le message de la carte postale : morceaux de texte et trous, dans l'ordre. */
 function message(code) {
@@ -145,12 +151,19 @@ function message(code) {
   return { morceaux: m.texte.split(/(\{[^}]+\})/).filter(Boolean).map(t => t[0] === '{' ? { trou: n++, mot: t.slice(1, -1) } : t), n, ...m };
 }
 const messageDit = code => { const v = ETAPES[code].voyage; return `${v.bonjour} ${ETAPES[code].m.texte.replace(/\{(.+?)\}/g, (_, m) => m === '∅' ? '' : m).replace(/ {2,}/g, ' ')} ${v.signature}.`; };
+/* Entraînement sans fin : les erreurs reviennent plus souvent, les exercices à écrire aussi. « eviter » : les derniers vus. */
+function sansFin(codes, srs, n, eviter = []) {
+  const l = codes.flatMap(c => { const e = ETAPES[c]; return e ? [...e.a, ...e.b, ...(e.c || [])].map(x => [e, x, srs[`${c}-${x[0]}`] ? 7 - 1.2 * srs[`${c}-${x[0]}`][0] : x[1] === 'q' ? 1 : 2.2]) : []; });
+  let r = l.filter(([e, x]) => !eviter.includes(`${e.code}-${x[0]}`)); if (r.length < n) r = l; const out = [];
+  while (out.length < n && r.length) { let t = Math.random() * r.reduce((s, x) => s + x[2], 0), i = 0; while (i < r.length - 1 && (t -= r[i][2]) > 0) i++; out.push(deLigne(r[i][0], r[i][1])); r = r.filter((_, k) => k !== i); }
+  return out;
+}
 const trains = () => Object.values(ITEMS).filter(([, , l]) => l[1] === 'o').map(([e, , l]) => deLigne(e, l));
 
 /* ---- progression ---- */
 const etat = () => ({ v: 1, maj: 0, set: { but: 30, strict: false, sons: true, vibre: true, ironie: true, theme: 'auto' }, voyage: Catalogue.voyages[0].id, jours: {}, e: {}, srs: {}, nb: 0, bon: 0, colle: {}, oiseau: {}, jeux: {} });
 const finie = (E, code) => E.e[code]?.n.p != null;
-const partieSuivante = (E, code) => Object.keys(PARTIES).find(p => E.e[code]?.n[p] == null) || null;
+const partieSuivante = (E, code) => parties(code).find(p => E.e[code]?.n[p] == null) || null;
 const etapeSuivante = (E, v) => v.etapes.find(e => !finie(E, e.code)) || null;
 const taux = (E, code) => { const h = E.e[code]?.h || ''; return h.length ? Math.round(100 * [...h].filter(c => c === '1').length / h.length) : null; };
 
@@ -215,5 +228,5 @@ function fusion(a, b) {
   for (const k in b.jeux) r.jeux[k] = Math.max(r.jeux[k] || 0, b.jeux[k]);
   return r;
 }
-return { VB, FA, ETAPES, ITEMS, TEMPS, COMPOSE, GROUPES, PRON, PARTIES, hasard, melange, jour, norme, juger, manquants, conjuguer, sujet, serieConj, deId, deLigne, deMot, lecon, lecture, message, messageDit, trains, dictee, fauxAmi, etoile, etat, finie, partieSuivante, etapeSuivante, taux, noter, dus, serieJours, deJeton, propre, relire, exporter, fusion };
+return { VB, FA, ETAPES, ITEMS, TEMPS, COMPOSE, GROUPES, PRON, PARTIES, parties, sansFin, hasard, melange, jour, norme, juger, manquants, conjuguer, sujet, serieConj, deId, deLigne, deMot, lecon, lecture, message, messageDit, trains, dictee, fauxAmi, etoile, etat, finie, partieSuivante, etapeSuivante, taux, noter, dus, serieJours, deJeton, propre, relire, exporter, fusion };
 })();

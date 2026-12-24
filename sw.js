@@ -1,11 +1,11 @@
 'use strict';
 /* Déclic hors ligne. Toutes les applications partagent la même adresse : celle-ci ne touche qu'à ses propres caches. */
 const APP = 'declic';
-const VERSION = 'v1'; // à augmenter à chaque livraison, comme VERSION_APP dans app.js
+const VERSION = 'v2'; // à augmenter à chaque livraison, comme VERSION_APP dans app.js
 const CACHE = `${APP}-${VERSION}`;
 const PROPRES = new RegExp(`^${APP}-v\\d+$`);
-const FICHIERS = ['./', 'index.html', 'styles.css', 'outils.js', 'catalogue.js', 'annexes.js', 'voyage-france.js', 'cartes-france.js',
-  'verbes.js', 'repliques.js', 'personnages.js', 'enluminures.js', 'icones.js', 'moteur.js', 'seance.js', 'jeux.js', 'app.js',
+const FICHIERS = ['./', 'index.html', 'styles.css', 'outils.js', 'catalogue.js', 'annexes.js', 'voyage-france.js', 'cartes-france.js', 'voyage-suisse.js', 'cartes-suisse.js',
+  'verbes.js', 'repliques.js', 'personnages.js', 'enluminures.js', 'icones.js', 'moteur.js', 'seance.js', 'jeux.js', 'camera.js', 'app.js',
   'manrope.woff2', 'almendra.woff2', 'josefin.woff2', 'patrick.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
